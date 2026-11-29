@@ -1,0 +1,6 @@
+services:
+  api:
+    image: ghcr.io/nikitaartuh76-dot/pet_web_api:${IMAGE_TAG}
+    environment:
+      - ASPNETCORE_ENVIROMENT=Production
+    restart: unless-stopped
