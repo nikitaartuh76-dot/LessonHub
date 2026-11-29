@@ -182,5 +182,13 @@ app.MapCatalogEndpoints();
 app.MapLessonRegistrationEndpoints();
 app.MapAuth();
 
+if (args.Contains("--migrator"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+    return;
+}
+
 app.Run();
 
