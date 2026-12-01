@@ -1,6 +1,70 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: pet_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - private
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pet_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    networks:
+      - private
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  migrator:
+    image: ghcr.io/nikitaartuh76-dot/pet_web_api:${IMAGE_TAG}
+    command: ["--migrator"]
+    networks:
+      - private
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Username=postgres;Database=pet_db;Password=${DB_PASSWORD}"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     image: ghcr.io/nikitaartuh76-dot/pet_web_api:${IMAGE_TAG}
-    environment:
-      - ASPNETCORE_ENVIROMENT=Production
+    ports:
+      - "8080:8080"
+    networks:
+      - public
+      - private
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Username=postgres;Database=pet_db;Password=${DB_PASSWORD}"
+      CacheConnectionString: "redis:6379"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY}
+
+volumes:
+  pg_data:
+
+networks:
+  public:
+  private:

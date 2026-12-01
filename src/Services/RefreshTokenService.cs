@@ -15,28 +15,28 @@ namespace ASP_FINAL_PROJECT
         {
             db = dbC;
         }
-        public async Task<IEnumerable<RefreshToken>?> GetActiveRefreshTokensAsync(string UserId)
+        public Task<List<RefreshToken>> GetActiveRefreshTokensAsync(string userId, CancellationToken cancellationToken = default)
         {
-            return db.RefreshTokens.AsNoTracking().Where(t => t.UserId == UserId && t.UsedAt == null && t.RevokedAt == null);
-
+            return db.RefreshTokens.AsNoTracking()
+                .Where(t => t.UserId == userId && t.UsedAt == null && t.RevokedAt == null)
+                .ToListAsync(cancellationToken);
         }
-        public async Task<IEnumerable<RefreshToken>?> GetAllUserTokensAsync(string UserId)
+        public Task<List<RefreshToken>> GetAllUserTokensAsync(string userId, CancellationToken cancellationToken = default)
         {
-            return db.RefreshTokens.AsNoTracking().Where(t => t.UserId == UserId);
+            return db.RefreshTokens.AsNoTracking()
+                .Where(t => t.UserId == userId)
+                .ToListAsync(cancellationToken);
         }
         public async Task<bool> SaveRefreshTokenAsync(RefreshToken refreshToken, CancellationToken token)
         {
-            var refToken = await db.RefreshTokens.AddAsync(refreshToken, token);
+            var refToken = db.RefreshTokens.Add(refreshToken);
             if (refToken.State == EntityState.Added)
             {
-                await db.SaveChangesAsync();
+                await db.SaveChangesAsync(token);
                 return true;
+            }
 
-            }
-            else
-            {
-                return false;
-            }
+            return false;
         }
         public string CreateAccessToken(ClaimsPrincipal principal, IConfiguration config)
         {
@@ -66,7 +66,7 @@ namespace ASP_FINAL_PROJECT
                 SessionId = Guid.NewGuid(),
                 ExpiresAt = DateTimeOffset.UtcNow.AddDays(7)
             };
-            await db.RefreshTokens.AddAsync(refreshToken);
+            db.RefreshTokens.Add(refreshToken);
             await db.SaveChangesAsync(cancellationToken);
             return rawToken;
         }
@@ -80,16 +80,16 @@ namespace ASP_FINAL_PROJECT
                 SessionId = SessionId,
                 ExpiresAt = DateTimeOffset.UtcNow.AddDays(7)
             };
-            await db.RefreshTokens.AddAsync(refreshToken);
+            db.RefreshTokens.Add(refreshToken);
             await db.SaveChangesAsync(cancellationToken);
             return rawToken;
         }
 
 
-        public async Task<RefreshToken?> FindTokenAsync(string refreshToken)
+        public async Task<RefreshToken?> FindTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
         {
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
-            return await db.RefreshTokens.FirstOrDefaultAsync(token => token.TokenHash == hash);
+            return await db.RefreshTokens.FirstOrDefaultAsync(token => token.TokenHash == hash, cancellationToken);
         }
 
       
@@ -123,18 +123,13 @@ namespace ASP_FINAL_PROJECT
         public async Task<bool> RevokeSessionTokenAsync(string refreshToken, CancellationToken cancellationToken)
         {
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            
-            var oldToken = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
+            var oldToken = await db.RefreshTokens.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
             if (oldToken is null) return false;
-            var sessionId = oldToken.SessionId;
-            var allTokens =  db.RefreshTokens.Where(t => t.SessionId == sessionId);
-            foreach (var token in allTokens)
-            {
-                token.RevokedAt = DateTime.UtcNow;
-            }
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+
+            await db.RefreshTokens
+                .Where(t => t.SessionId == oldToken.SessionId && t.RevokedAt == null)
+                .ExecuteUpdateAsync(setter => setter.SetProperty(p => p.RevokedAt, DateTimeOffset.UtcNow), cancellationToken);
             return true;
         }
     }

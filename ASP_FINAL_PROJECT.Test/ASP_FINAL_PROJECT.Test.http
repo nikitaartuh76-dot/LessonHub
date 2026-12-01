@@ -1,0 +1,11 @@
+@ASP_FINAL_PROJECT.Test_HostAddress = http://localhost:5278
+
+GET {{ASP_FINAL_PROJECT.Test_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{ASP_FINAL_PROJECT.Test_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

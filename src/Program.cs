@@ -192,3 +192,4 @@ if (args.Contains("--migrator"))
 
 app.Run();
 
+public partial class Program;
