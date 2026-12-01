@@ -20,13 +20,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
           cache: true
-          cache-dependency-path: src/ASP_FINAL_PROJECT.csproj
-
-      - name: Restore dependencies
-        run: dotnet restore ASP_FINAL_PROJECT.slnx
-
+          cache-dependency-path: '**/*.csproj'
       - name: Build
-        run: dotnet build ASP_FINAL_PROJECT.slnx --no-restore --configuration Release
+        run: dotnet build ASP_FINAL_PROJECT.slnx -c Release
+      - name: Run tests
+        run: dotnet test ASP_FINAL_PROJECT.slnx -c Release --no-build
+
   docker-check:
     runs-on: ubuntu-latest
     needs: build
@@ -43,3 +42,4 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+     

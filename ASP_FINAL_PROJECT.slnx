@@ -1,3 +1,7 @@
 <Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/tests/">
+    <Project Path="tests/ASP_FINAL_PROJECT.Tests/ASP_FINAL_PROJECT.Tests.csproj" />
+  </Folder>
   <Project Path="src/ASP_FINAL_PROJECT.csproj" />
 </Solution>

@@ -7,7 +7,7 @@ namespace ASP_FINAL_PROJECT;
 
 public class EmailService
 {
-    public async Task SendAsync(string email, string subject, string text)
+    public async Task SendAsync(string email, string subject, string text, CancellationToken cancellationToken = default)
     {
         var message = new MimeMessage();
 
@@ -27,9 +27,10 @@ public class EmailService
         await client.ConnectAsync(
             "localhost",
             1025,
-            SecureSocketOptions.None);
+            SecureSocketOptions.None,
+            cancellationToken);
 
-        await client.SendAsync(message);
-        await client.DisconnectAsync(true);
+        await client.SendAsync(message, cancellationToken);
+        await client.DisconnectAsync(true, cancellationToken);
     }
 }
