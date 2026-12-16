@@ -6,8 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ASP_FINAL_PROJECT.Tests.Integration;
 
-public sealed class LessonRegistrationConcurrencyTests(ApiFactory factory) : IClassFixture<ApiFactory>
+[Collection("Integration")]
+public sealed class LessonRegistrationConcurrencyTests(ApiFactory factory) : IAsyncLifetime
 {
+    public Task InitializeAsync() => factory.ResetStateAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
     [Fact]
     public async Task RegisterAsync_TwoUsersConcurrentlyForSingleSpot_AllowsOnlyOne()
     {

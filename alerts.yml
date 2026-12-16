@@ -1,0 +1,19 @@
+groups:
+  - name: catalog-slo
+    interval: 5s
+    rules:
+      - alert: CatalogSloViolated
+        expr: |
+          (
+            (sum(increase(http_server_request_duration_seconds_bucket{http_route="/catalog/lessons", http_response_status_code!~"5..", le="0.5"}[10m])) or vector(0))
+            /
+            sum(increase(http_server_request_duration_seconds_count{http_route="/catalog/lessons"}[10m]))
+          ) < 0.99
+          and
+          sum(increase(http_server_request_duration_seconds_count{http_route="/catalog/lessons"}[10m])) >= 20
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "SLO нарушен для GET /catalog/lessons (< 99% успешных и быстрее 500 мс за 10м)"
+          description: "Текущий SLI: {{ $value | humanizePercentage }}"
