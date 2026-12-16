@@ -60,7 +60,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Username=postgres;Database=pet_db;Password=${DB_PASSWORD}"
       CacheConnectionString: "redis:6379"
-      Jwt__SigningKey: ${JWT_SIGNING_KEY} 
+      Jwt__SigningKey: ${JWT_SIGNING_KEY}
+
 
 volumes:
   pg_data:
