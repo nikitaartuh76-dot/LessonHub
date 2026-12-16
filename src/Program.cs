@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using ASP_FINAL_PROJECT;
 using ASP_FINAL_PROJECT.Data;
 using ASP_FINAL_PROJECT.Endpoints;
@@ -11,7 +12,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using Serilog;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -94,15 +98,30 @@ builder.Services.AddHybridCache(opts =>
 var cacheConnectionString = builder.Configuration["CacheConnectionString"];
 if (!string.IsNullOrWhiteSpace(cacheConnectionString))
 {
-    builder.Services.AddStackExchangeRedisCache(options => options.Configuration = cacheConnectionString);
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration = cacheConnectionString;
+    });
 }
-
-builder.Services.AddOpenTelemetry().WithMetrics(builder =>
-{
-    builder.AddMeter(CatalogDbMetrics.MeterName, "Microsoft.AspNetCore.Hosting").AddPrometheusExporter();
-
-});
-
+var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("lesson_hub"))
+    .WithMetrics(metrics =>
+    {
+        metrics.AddMeter(CatalogDbMetrics.MeterName, "Microsoft.AspNetCore.Hosting").AddPrometheusExporter();
+        metrics.AddRuntimeInstrumentation();
+    })
+    .WithTracing(tracing =>
+    {
+        tracing.AddAspNetCoreInstrumentation();
+        tracing.AddNpgsql();
+        tracing.AddSource(CachedCatalogService.Source.Name);
+        if (!string.IsNullOrWhiteSpace(otlpEndpoint))
+        {
+            tracing.AddOtlpExporter();
+        }
+    });
+   
 builder.Services.AddAuthorization(authOpts =>
 {
     authOpts.AddPolicy("OrganizerOnly", policy => policy.RequireRole("Organizer"));
@@ -132,9 +151,12 @@ var healthChecks = builder.Services.AddHealthChecks()
     .AddNpgSql(connectionString);
 if (!string.IsNullOrWhiteSpace(cacheConnectionString))
 {
-    healthChecks.AddRedis(cacheConnectionString);
+    healthChecks.AddRedis(cacheConnectionString,
+        failureStatus: Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded,
+        timeout: TimeSpan.FromSeconds(2));
+
 }
-   
+
 
 var app = builder.Build();
 
@@ -166,7 +188,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions
 });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions()
 {
-    ResponseWriter =  async (context, response) =>
+    ResponseWriter = async (context, response) =>
     {
         var status = response.Status.ToString();
         var checks = response.Entries.ToDictionary(
@@ -174,6 +196,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions()
             entry => entry.Value.Status.ToString());
         await context.Response.WriteAsJsonAsync(new { status = status, checks = checks });
     }
+
 });
 
 app.MapPrometheusScrapingEndpoint();

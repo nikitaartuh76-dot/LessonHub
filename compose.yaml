@@ -51,6 +51,7 @@ services:
     environment:
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Username=postgres;Database=pet_db;Password=${DB_PASSWORD}"
       CacheConnectionString: "redis:6379"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4317"
       Jwt__SigningKey: ${JWT_SIGNING_KEY}
 
   migrator:
@@ -77,6 +78,51 @@ services:
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    profiles: ["jaeger"]
+    networks:
+      - private
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
+    restart: unless-stopped
+
+  seq:
+    image: datalust/seq:latest
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    networks:
+      - private
+    ports:
+      - "127.0.0.1:5341:80"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+    networks:
+      - private
+    ports:
+      - "127.0.0.1:9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    networks:
+      - private
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
 
 volumes:
   pg_data:

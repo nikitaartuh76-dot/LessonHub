@@ -1,11 +1,12 @@
-using System.Diagnostics;
 using ASP_FINAL_PROJECT.DTOS;
 using Microsoft.Extensions.Caching.Hybrid;
+using System.Diagnostics;
 
 namespace ASP_FINAL_PROJECT.Services;
 
 public sealed class CachedCatalogService(CatalogService inner, HybridCache cache) : ICatalogService
 {
+    public static readonly ActivitySource Source = new("LessonHub.Catalog");
     private const string LessonListTag = "catalog:lessons:list";
 
     public async Task<Lesson?> GetLessonAsync(Guid id, CancellationToken cancellationToken)
@@ -26,11 +27,16 @@ public sealed class CachedCatalogService(CatalogService inner, HybridCache cache
         var parentActivityId = Activity.Current?.Id;
         var lessons = await cache.GetOrCreateAsync<IReadOnlyList<Lesson>?>(key, async (cancellationToken) =>
         {
-            // HybridCache can invoke the factory without the caller's activity.
-            using var activity = Activity.Current is null && parentActivityId is not null
-                ? new Activity("Catalog.List.CacheFill").SetParentId(parentActivityId).Start()
-                : null;
+            using var act = Source.StartActivity("Catalog.List.Cache", ActivityKind.Internal, parentActivityId);
+            if (act is not null)
+            {
+                act.SetTag("has_date_filter", from is not null || to is not null);
+            }
             var lessons = await inner.GetLessonsAsync(from, to, cancellationToken);
+            if(lessons is not null && act is not null)
+            {
+                act.SetTag("lessons_count", lessons.Count);
+            }
             return lessons;
         }, cancellationToken: cancellationToken, tags: [LessonListTag]);
         return lessons;
@@ -62,7 +68,7 @@ public sealed class CachedCatalogService(CatalogService inner, HybridCache cache
         {
             await cache.RemoveAsync($"catalog:lessons:{id}", CancellationToken.None);
             await cache.RemoveByTagAsync(LessonListTag);
-            
+
         }
         return deleted;
     }
